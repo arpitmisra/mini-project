@@ -35,7 +35,24 @@ bash oct.sh inspect "/path/to/scan.jpeg" --output-dir outputs/my-scan
 open outputs/my-scan/dashboard.html
 ```
 
-The dashboard shows **attention weights**, **cosine similarity** and **Pearson correlation** separately. Its normalization control compares pretrained mean/std normalization with RGB / 255 only. Use a new output folder for a different image or settings; identical runs reuse saved results.
+The dashboard opens with an **8-step guided tour** (Next/Back, arrow keys or a presentation clicker) and optional speaker notes. It shows, for any patch you click: **where it looks** (attention), **which patches look alike** (cosine / Pearson), **where the CLS summary token looks**, and **how strongly patches pull toward CLS in all 12 blocks** (the EDIT-paper attention-sink check), plus the pretrained mean/std vs RGB / 255 comparison. Every view has a plain-language readout with exact numbers. Use a new output folder for a different image or settings; identical runs reuse saved results.
+
+### Presenter demo: one scan per class
+
+```bash
+bash oct.sh demo "$HOME/Downloads/OCT2017"
+open outputs/demo/index.html
+```
+
+Inspects the first test scan of each class plus a random-noise control (about 30 s on a CPU) and links the five guided dashboards from one index page. Folder labels are shown as metadata only. The talk track is in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
+
+### Attention-sink audit (optional, ~75 s on CPU)
+
+```bash
+.venv-dense/bin/python scripts/sink_audit.py "$HOME/Downloads/OCT2017" --per-class 50
+```
+
+Writes `outputs/sink-audit/summary.json` and `per_image.csv`: the share of patch attention sent to CLS per block, per head and per scan.
 
 ## 4. Extract features from your local OCT dataset
 

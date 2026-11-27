@@ -56,3 +56,45 @@ def test_dashboard_escapes_untrusted_metadata(tmp_path):
     assert "</script><script>alert(1)</script>" not in html
     payload = html.split('<script id="payload" type="application/json">')[1].split('</script>')[0]
     assert json.loads(payload)["report"]["sample"].startswith("</script>")
+
+
+def test_layer_summary_measures_patch_to_cls_direction():
+    from oct_dinov2_mlx.inspection import layer_summary
+    a = np.full((12, 6, 257, 257), 1 / 257, np.float32)
+    a[3, 2, 1:, :] = 0
+    a[3, 2, 1:, 0] = 1  # every patch query sends all attention to CLS in block 4, head 2
+    s = layer_summary(a)
+    assert s["layer_patch_to_cls"].shape == (12, 6) and s["layer_patch_to_cls_map"].shape == (12, 6, 256)
+    assert s["layer_cls_to_patch"].shape == (12, 6, 256) and s["layer_entropy"].shape == (12, 6)
+    np.testing.assert_allclose(s["layer_patch_to_cls"][3, 2], 1)
+    np.testing.assert_allclose(s["layer_patch_to_cls"][0, 0], 1 / 257, rtol=1e-6)
+    np.testing.assert_allclose(s["layer_cls_to_patch"][3, 2], 1 / 257, rtol=1e-6)  # CLS row unchanged
+
+
+def test_dashboard_embeds_layer_arrays_and_folder_label(tmp_path):
+    from oct_dinov2_mlx.dashboard import render_dashboard, folder_label
+    arrays = {"crop_rgb": np.zeros((224, 224, 3), np.uint8)}
+    for mode in ("unit", "imagenet"):
+        for key in ("attention", "cosine", "pearson", "valid_cosine", "valid_pearson", "layer_patch_to_cls"):
+            arrays[mode + "_" + key] = np.ones((1,), np.float32)
+    report = {"contract": {"sample": {"path": "C:/data/OCT2017/test/DME/DME-1-1.jpeg"}}}
+    assert folder_label(report) == "DME" and folder_label({"contract": {"sample": {}}}) is None
+    path = tmp_path / "viewer.html"
+    render_dashboard(path, arrays, report, back_link="../index.html")
+    payload = json.loads(path.read_text(encoding="utf-8").split('<script id="payload" type="application/json">')[1].split('</script>')[0])
+    assert payload["label"] == "DME" and payload["back"] == "../index.html"
+    assert "imagenet_layer_patch_to_cls" in payload["arrays"]
+
+
+def test_demo_selects_first_scans_per_class_without_reading_images(tmp_path):
+    from oct_dinov2_mlx.demo import select_scans
+    for name in ("CNV", "NORMAL"):
+        folder = tmp_path / "OCT2017" / "test" / name
+        folder.mkdir(parents=True)
+        for i in (2, 1, 3):
+            (folder / f"{name}-{i}.jpeg").write_bytes(b"")
+    (tmp_path / "OCT2017" / "test" / "CNV" / "notes.txt").write_text("x")
+    chosen = select_scans(tmp_path, "test", 2)
+    assert [(c, n, p.name) for c, n, p in chosen] == [("CNV", 1, "CNV-1.jpeg"), ("CNV", 2, "CNV-2.jpeg"),
+                                                     ("NORMAL", 1, "NORMAL-1.jpeg"), ("NORMAL", 2, "NORMAL-2.jpeg")]
+    assert select_scans(tmp_path / "missing") == [] and select_scans(None) == []

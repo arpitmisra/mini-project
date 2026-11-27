@@ -23,6 +23,20 @@ def similarities(patches):
     return dict(cosine=cosine, pearson=pearson, valid_cosine=valid_cosine, valid_pearson=valid_pearson)
 
 
+def layer_summary(all_attention):
+    """Small per-layer statistics from [layers, heads, 257, 257] attention (token 0 = CLS).
+
+    patch_to_cls: mean over patch queries of the mass each patch query sends to the CLS key.
+    patch_to_cls_map: that mass for every patch query separately.
+    cls_to_patch: the CLS query's outgoing weights over the 256 patch keys.
+    entropy: mean natural-log entropy of the 257-key rows.
+    """
+    a = np.asarray(all_attention, dtype=np.float32)
+    entropy = -(a * np.log(np.maximum(a, 1e-12))).sum(-1).mean(-1)
+    return {"layer_patch_to_cls": a[:, :, 1:, 0].mean(-1), "layer_patch_to_cls_map": a[:, :, 1:, 0],
+            "layer_cls_to_patch": a[:, :, 0, 1:], "layer_entropy": entropy.astype(np.float32)}
+
+
 def forward_inspection(extractor, images, layer, backend):
     if backend == "torch":
         import torch
@@ -31,22 +45,25 @@ def forward_inspection(extractor, images, layer, backend):
             result = extractor.model(pixel_values=tensor, output_attentions=True)
         return {"cls": result.last_hidden_state[:, 0].cpu().numpy(),
                 "patches": result.last_hidden_state[:, 1:].cpu().numpy(),
-                "attention": result.attentions[layer].cpu().numpy()}
+                "attention": result.attentions[layer].cpu().numpy(),
+                "all_attention": np.stack([item.cpu().numpy() for item in result.attentions], 1)}
     import mlx.core as mx
     model = extractor.model
     x = model.prepare_tokens(mx.array(images))
-    attention = None
-    for i, block in enumerate(model.blocks):
-        if i == layer:
-            z = block.norm1(x)
-            b, n, c = z.shape
-            attn = block.attn
-            qkv = attn.qkv(z).reshape(b, n, 3, attn.num_heads, attn.head_dim).transpose(2, 0, 3, 1, 4)
-            attention = mx.softmax((qkv[0] @ qkv[1].swapaxes(-1, -2)) * attn.scale, axis=-1)
+    maps = []
+    for block in model.blocks:
+        z = block.norm1(x)
+        b, n, c = z.shape
+        attn = block.attn
+        qkv = attn.qkv(z).reshape(b, n, 3, attn.num_heads, attn.head_dim).transpose(2, 0, 3, 1, 4)
+        maps.append(mx.softmax((qkv[0] @ qkv[1].swapaxes(-1, -2)) * attn.scale, axis=-1))
         x = block(x)
     tokens = model.norm(x)
-    mx.eval(tokens, attention)
-    return {"cls": np.asarray(tokens[:, 0]), "patches": np.asarray(tokens[:, 1:]), "attention": np.asarray(attention)}
+    stacked = mx.stack(maps, axis=1)
+    mx.eval(tokens, stacked)
+    stacked = np.asarray(stacked)
+    return {"cls": np.asarray(tokens[:, 0]), "patches": np.asarray(tokens[:, 1:]),
+            "attention": stacked[:, layer], "all_attention": stacked}
 
 
 def validate_attention(attention):
@@ -130,15 +147,23 @@ def inspect_image(config, image_path=None, backend="torch", device="cpu", layer=
             raise ValueError("Nonfinite features")
         attention = result["attention"][0]
         validate_attention(attention)
+        all_attention = result.pop("all_attention")[0]
+        np.testing.assert_allclose(all_attention[layer], attention, atol=1e-6)
+        for block_attention in all_attention:
+            validate_attention(block_attention)
         values = {k: v[0] for k, v in result.items()}
         values.update(similarities(values["patches"]))
+        summary = layer_summary(all_attention)
+        values.update(summary)
         arrays.update({mode + "_" + k: v for k, v in values.items()})
         report["modes"][mode] = {"input_min": float(x.min()), "input_max": float(x.max()),
             "forward_seconds_single_observation": elapsed,
             "patch_norm_mean": float(np.linalg.norm(values["patches"], axis=-1).mean()),
             "attention_entropy_mean": float(-(attention * np.log(np.maximum(attention, 1e-12))).sum(-1).mean()),
             "repeat_max_abs_error": float(np.max(np.abs(result["patches"] - repeated["patches"]))),
-            "finite": True, "attention_rows_sum_to_one": True}
+            "finite": True, "attention_rows_sum_to_one": True,
+            "patch_to_cls_mass_by_layer": [float(v) for v in summary["layer_patch_to_cls"].mean(-1)],
+            "patch_to_cls_definition": "mean over 6 heads and 256 patch queries of A[query, CLS]; an even share is 1/257"}
     a, b = arrays["imagenet_patches"], arrays["unit_patches"]
     report["comparison"] = {"patch_rmse": float(np.sqrt(np.mean((a - b) ** 2))),
         "same_location_cosine_mean": float(np.mean(np.sum(a * b, axis=-1) / np.maximum(np.linalg.norm(a, axis=-1) * np.linalg.norm(b, axis=-1), 1e-12))),

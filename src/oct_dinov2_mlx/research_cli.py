@@ -15,6 +15,13 @@ def main(argv):
     inspect.add_argument("--device", choices=("cpu", "mps", "cuda", "gpu"), default="cpu")
     inspect.add_argument("--layer", type=int, choices=range(12), default=11)
     inspect.add_argument("--checkpoint", help="Merged adapted MLX backbone.safetensors; use --backend mlx")
+    demo = commands.add_parser("demo", help="Presenter demo: one dashboard per class plus a noise control, and an index page")
+    demo.add_argument("dataset", nargs="?", help="Local dataset with train/val/test class folders; never downloaded")
+    demo.add_argument("--split", choices=("train", "val", "test"), default="test")
+    demo.add_argument("--per-class", type=int, default=1, help="Scans per class (1-4)")
+    demo.add_argument("--backend", choices=("torch", "mlx"), default="torch")
+    demo.add_argument("--device", choices=("cpu", "mps", "cuda", "gpu"), default="cpu")
+    demo.add_argument("--layer", type=int, choices=range(12), default=11)
     tune = commands.add_parser("finetune", help="MLX LoRA or full teacher/student adaptation, then dense export")
     tune.add_argument("dataset", nargs="?", help="Local dataset; no dataset download unless --full")
     tune.add_argument("--mode", choices=("lora", "full"), default="lora")
@@ -22,11 +29,20 @@ def main(argv):
     tune.add_argument("--full", action="store_true", help="Use full dataset and full experiment settings")
     tune.add_argument("--device", choices=("cpu", "gpu"), default="cpu")
     tune.add_argument("--rank", type=int, default=8)
-    for command in (inspect, tune):
+    for command in (inspect, demo, tune):
         command.add_argument("--offline", action="store_true")
         command.add_argument("--output-dir")
     args = parser.parse_args(argv)
     try:
+        if args.command == "demo":
+            if not 1 <= args.per_class <= 4:
+                raise ValueError("--per-class must be between 1 and 4")
+            config = load_config(ROOT / "configs/smoke_test.yaml", args.dataset)
+            config["model"]["allow_download"] = not args.offline
+            from .demo import build_demo
+            build_demo(config, config["dataset"]["local_path"], args.output_dir or str(ROOT / "outputs/demo"),
+                       args.backend, args.device, args.layer, args.per_class, args.split)
+            return 0
         if args.command == "inspect":
             if args.backend == "mlx" and args.device not in ("cpu", "gpu"):
                 raise ValueError("MLX device must be cpu or gpu")
