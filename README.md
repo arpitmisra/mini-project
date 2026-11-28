@@ -2,6 +2,16 @@
 
 Extract spatial features from OCT scans, inspect patch attention, and compare **self-supervised LoRA versus full fine-tuning**. The program saves feature arrays and visualizations. It does not train a disease classifier or produce validated lesion masks.
 
+> **New to this project on a Mac? Follow [docs/MAC_DEMO_GUIDE.md](docs/MAC_DEMO_GUIDE.md)** — a step-by-step walkthrough from a fresh Mac to the interactive dashboard, with expected output, how to get the dataset, a guide to every dashboard control, and troubleshooting.
+>
+> The short version, on an Apple Silicon Mac with Python 3.12:
+> ```bash
+> git clone https://github.com/arpitmisra/mini-project.git && cd mini-project
+> bash oct.sh setup && bash oct.sh test
+> bash oct.sh demo "$HOME/Downloads/OCT2017"   # path to your unpacked Kermany OCT dataset
+> open outputs/demo/index.html
+> ```
+
 ## 1. Set up on your Mac — once
 
 Use **Python 3.12** and Git. For MLX fine-tuning, use native Python on an **Apple Silicon Mac (M1 or newer), with macOS 15 or newer**. Open Terminal and run:
@@ -44,7 +54,7 @@ bash oct.sh demo "$HOME/Downloads/OCT2017"
 open outputs/demo/index.html
 ```
 
-Inspects the first test scan of each class plus a random-noise control (about 30 s on a CPU) and links the five guided dashboards from one index page. Folder labels are shown as metadata only. The talk track is in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
+Inspects the first test scan of each class plus a random-noise control (about 30 s on a CPU) and links the five guided dashboards from one index page. Pass the folder that contains `test/CNV`, `test/DME`, … (a parent folder also works). No dataset? It still builds the noise control. Folder labels are shown as metadata only. The talk track is in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md); where to download the dataset is in the [Mac guide](docs/MAC_DEMO_GUIDE.md#c1-get-the-kermany-oct-dataset-once).
 
 ### Attention-sink audit (optional, ~75 s on CPU)
 
@@ -93,6 +103,7 @@ bash oct.sh finetune "$HOME/Downloads/OCT2017" --mode full --normalization unit
 
 | What you ran | What to open |
 |---|---|
+| `demo /path/to/OCT2017` | `outputs/demo/index.html` (one dashboard per class + noise control) |
 | `inspect ... --output-dir outputs/my-scan` | `outputs/my-scan/dashboard.html` |
 | Same inspection: exact arrays and comparison | `outputs/my-scan/arrays.npz` and `report.json` |
 | `run` followed by `show` | `outputs/pretrained-smoke/dense_sample.npz` and `dense_sample.json` |
@@ -108,7 +119,8 @@ Normalization-ablation folders replace `imagenet` with `unit`. Actual dataset fe
 - **What every file does:** [File map](docs/FILES.md).
 - **What was actually tested:** [Validation evidence](docs/VALIDATION.md).
 - **Mathematics and research background:** [Study guide](docs/STUDY_GUIDE.md).
-- **A command failed?** Send the command and `outputs/research-error.log` for `inspect`/`finetune`, or `outputs/last-error.log` for `test`/`run`/`show`. For setup errors, copy Terminal's error message.
+- **Step-by-step Mac walkthrough, dashboard controls and troubleshooting:** [Mac demo guide](docs/MAC_DEMO_GUIDE.md).
+- **A command failed?** Send the command and `outputs/research-error.log` for `inspect`/`demo`/`finetune`, or `outputs/last-error.log` for `test`/`run`/`show`. For setup errors, copy Terminal's error message.
 - **Updating an older MLX experiment?** Add a new folder, for example `--output-dir outputs/lora-v3`. Old checkpoints cannot resume across the Mac fine-tuning correction; your old files are kept.
 
 Start with the small checks above. Full-dataset runs require `--full`; they may download the dataset through KaggleHub if the local path is unavailable. Add `--offline` when both dataset and model are already local. `--mode full` selects all backbone parameters; `--full` selects a full-sized experiment.

@@ -4,9 +4,13 @@ The default is pretrained extraction. The historical package name contains `mlx`
 
 | File | Purpose |
 |---|---|
-| `src/oct_dinov2_mlx/research_cli.py` | Bounded single-image inspect and LoRA/full fine-tuning commands. |
-| `src/oct_dinov2_mlx/inspection.py` | Real attention capture, patch relationships, normalization comparison and checked inspection cache. |
-| `src/oct_dinov2_mlx/dashboard.py` | Offline clickable HTML dashboard with embedded crop and arrays. |
+| `src/oct_dinov2_mlx/research_cli.py` | Bounded single-image inspect, presenter demo, and LoRA/full fine-tuning commands. |
+| `src/oct_dinov2_mlx/inspection.py` | Real attention capture (all 12 blocks summarised), patch relationships, normalization comparison and checked inspection cache. |
+| `src/oct_dinov2_mlx/dashboard.py` | Offline HTML dashboard: 8-step guided tour, overlays, plain-language readouts, all-block attention-sink chart. |
+| `src/oct_dinov2_mlx/demo.py` | `demo` command: one dashboard per class plus a noise control, and a linking index page. |
+| `scripts/sink_audit.py` | Bounded patch-to-CLS attention audit over N local scans per class. |
+| `docs/MAC_DEMO_GUIDE.md` | Step-by-step Mac walkthrough from a fresh machine to the dashboard. |
+| `docs/DEMO_SCRIPT.md` | Talk track for presenting the demo. |
 | `src/oct_dinov2_mlx/lora.py` | MLX query/value low-rank adapters and native merged-weight export. |
 | `tests/test_inspection.py`, `tests/test_lora.py` | Relationship/normalization semantics and adapter update/freeze/merge checks. |
 | `tests/test_shell_wrapper.py` | Actual Bash environment selection and argument preservation, including paths with spaces. |
@@ -61,7 +65,7 @@ The default is pretrained extraction. The historical package name contains `mlx`
 | `docs/FILES.md` | This file map. |
 | `docs/STUDY_GUIDE.md` | Worked mathematics and the connection to weakly supervised OCT segmentation. |
 | `docs/MEETING.md` | Meeting agenda and proposed controlled experiments. |
-| `docs/MAC_RUNBOOK.md` | Pointer to the single current command sequence. |
+| `docs/MAC_RUNBOOK.md` | Short Mac command order; points to the full Mac demo guide. |
 | `docs/VALIDATION.md` | Actual execution evidence and historical records. |
 | `docs/BASELINE_VALIDATION.json` | Machine-readable local real-model self-test evidence; not a segmentation result. |
 | `docs/FINETUNING.md` | Earlier optional MLX adaptation objective and limits. |

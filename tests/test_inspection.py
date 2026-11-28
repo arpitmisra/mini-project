@@ -98,3 +98,15 @@ def test_demo_selects_first_scans_per_class_without_reading_images(tmp_path):
     assert [(c, n, p.name) for c, n, p in chosen] == [("CNV", 1, "CNV-1.jpeg"), ("CNV", 2, "CNV-2.jpeg"),
                                                      ("NORMAL", 1, "NORMAL-1.jpeg"), ("NORMAL", 2, "NORMAL-2.jpeg")]
     assert select_scans(tmp_path / "missing") == [] and select_scans(None) == []
+
+
+def test_demo_finds_test_split_in_a_parent_or_nested_download(tmp_path):
+    from oct_dinov2_mlx.demo import find_split
+    nested = tmp_path / "download" / "OCT2017" / "test" / "DME"
+    nested.mkdir(parents=True)
+    (nested / "DME-1-1.jpeg").write_bytes(b"")
+    assert find_split(tmp_path, "test") == tmp_path / "download" / "OCT2017" / "test"
+    assert find_split(tmp_path / "download" / "OCT2017", "test") == nested.parent
+    (tmp_path / "other" / "test").mkdir(parents=True)  # a 'test' folder without class folders is ignored
+    assert find_split(tmp_path / "other", "test") is None
+    assert find_split(tmp_path / "missing", "test") is None

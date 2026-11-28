@@ -21,13 +21,30 @@ IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp"}
 EVEN_SHARE = 1 / 257
 
 
-def find_split(dataset, split):
+def find_split(dataset, split, max_depth=4):
+    """Shallowest ``<split>`` folder holding at least one class folder, searched breadth-first.
+
+    Accepts the dataset root itself or a parent folder (for example an unpacked
+    download that nests ``OCT2017/``). Never walks into class or image folders.
+    """
     if not dataset:
         return None
     root = Path(dataset).expanduser()
-    for candidate in (root / split, root / "OCT2017" / split, root / "OCT" / split):
-        if candidate.is_dir():
+    if not root.is_dir():
+        return None
+    queue = [(root, 0)]
+    while queue:
+        node, depth = queue.pop(0)
+        candidate = node / split
+        if candidate.is_dir() and any((candidate / name).is_dir() for name in CLASS_NAMES):
             return candidate
+        if depth < max_depth:
+            try:
+                children = sorted(p for p in node.iterdir() if p.is_dir() and not p.name.startswith(".")
+                                  and p.name not in CLASS_NAMES and p.name not in ("train", "val", "test"))
+            except OSError:
+                continue
+            queue.extend((child, depth + 1) for child in children)
     return None
 
 
@@ -58,8 +75,12 @@ def build_demo(config, dataset=None, output_dir="outputs/demo", backend="torch",
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     scans = select_scans(dataset, split, per_class)
-    if not scans:
-        print(f"No local '{split}' class folders found under {dataset!r}; building the noise control only.")
+    if scans:
+        print(f"Using scans from {find_split(dataset, split)}")
+    else:
+        print(f"No '{split}' folder with CNV/DME/DRUSEN/NORMAL subfolders found under {dataset!r}.\n"
+              "Building the random-noise control only. Pass the folder that contains train/ and test/, for example:\n"
+              "  bash oct.sh demo \"$HOME/Downloads/OCT2017\"")
     entries = []
     for label, number, path in scans + [("NOISE", 1, None)]:
         name = f"{label.lower()}-{number}" if path else "noise-control"
